@@ -12,7 +12,11 @@ export function supabaseServidor(usuarioEmail?: string) {
   if (!url || !llave) throw new Error('Falta SUPABASE_SERVICE_ROLE_KEY en el servidor')
   return createClient(url, llave, {
     auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: usuarioEmail ? { 'x-crm-usuario': usuarioEmail, 'x-crm-pantalla': 'telegram' } : {} },
+    global: {
+      headers: usuarioEmail ? { 'x-crm-usuario': usuarioEmail, 'x-crm-pantalla': 'telegram' } : {},
+      // Sin esto, Next.js guarda en caché las lecturas de las rutas GET y devuelve datos viejos.
+      fetch: (url, opciones) => fetch(url, { ...opciones, cache: 'no-store' }),
+    },
   })
 }
 

@@ -35,6 +35,7 @@ import {
   Percent,
   History,
   PlayCircle,
+  HardDrive,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/contexts/auth-context"
@@ -57,6 +58,7 @@ const navigation = [
   },
   { name: "Consulta Pólizas", href: "/consulta-polizas", icon: Search, permiso: "consulta-polizas" as const },
   { name: "Folios", href: "/folios", icon: FolderOpen, permiso: "polizas" as const },
+  { name: "Archivos", href: "/archivos", icon: HardDrive, permiso: "documentacion" as const },
   { name: "Siniestros", href: "/siniestros", icon: AlertCircle, permiso: "polizas" as const },
   { name: "Movimientos", href: "/movimientos", icon: Layers, permiso: "polizas" as const },
   { 

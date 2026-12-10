@@ -1,5 +1,6 @@
 {
   "crons": [
-    { "path": "/api/telegram/resumen/", "schedule": "0 14 * * 1-6" }
+    { "path": "/api/telegram/resumen/", "schedule": "0 14 * * 1-6" },
+    { "path": "/api/drive/sincronizar/", "schedule": "0 12 * * *" }
   ]
 }
