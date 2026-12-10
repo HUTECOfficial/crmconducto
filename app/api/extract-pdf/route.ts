@@ -71,8 +71,8 @@ DATOS DE LA PÓLIZA:
 - numeroPoliza: Número de póliza (tal cual aparece en el documento)
 - compania: Nombre de la aseguradora (GNP, AXA, MetLife, Mapfre, Zurich, etc.)
 - ramo: Tipo de seguro. Usa uno de: autos, vida, gastos-medicos, accidentes-personales, danos, empresa, hogar, flotilla
-- prima: Prima o monto del recibo (número sin símbolos)
-- primaTotal: Prima total anual o del periodo (número sin símbolos)
+- prima: Prima TOTAL que paga el cliente por la póliza, ya con derechos de póliza, recargos e IVA. En la carátula suele llamarse "Total a pagar", "Prima total" o "Importe total". NUNCA uses la "Prima neta" (es el monto antes de derechos, recargos e IVA). En vida es la prima anual total. (número sin símbolos)
+- primaTotal: El mismo total a pagar de la póliza ("Total a pagar" / "Prima total"), nunca la prima neta (número sin símbolos)
 - formaPago: Forma de pago. Usa uno de: mensual, trimestral, semestral, anual
 - tipoPago: Método de pago. Usa uno de: efectivo, transferencia, tarjeta, domiciliacion, cheque
 - vigenciaInicio: Fecha de inicio de vigencia en formato YYYY-MM-DD
@@ -199,6 +199,14 @@ export async function POST(req: NextRequest) {
       extracted = cleanExtractedData(JSON.parse(content))
     } catch {
       return NextResponse.json({ error: "Respuesta de OpenAI no es JSON válido" }, { status: 502 })
+    }
+
+    // Fuera de vida, "prima" en el CRM es lo que paga el cliente. Si el modelo dejó la prima neta
+    // (menor que el total a pagar), se usa el total; si no, el primer recibo queda "mayor que la prima".
+    const prima = Number(extracted.prima)
+    const primaTotal = Number(extracted.primaTotal)
+    if (extracted.ramo !== "vida" && primaTotal > 0 && !(prima >= primaTotal)) {
+      extracted.prima = extracted.primaTotal
     }
 
     return NextResponse.json({

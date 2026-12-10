@@ -408,7 +408,7 @@ function PolizasContent() {
     }
     const primerReciboNum = parseFloat(nuevaPoliza.primerRecibo)
     if (!isNaN(primerReciboNum) && primerReciboNum > primaNum) {
-      toast.error("El primer recibo no puede ser mayor que la prima total")
+      toast.error("El primer recibo no puede ser mayor que la prima total. Revisa que la prima total sea el \"Total a pagar\" (con derechos, recargos e IVA), no la prima neta.")
       return
     }
     const primaPrimerRecibo = !isNaN(primerReciboNum) && primerReciboNum > 0 ? primerReciboNum : primaNum

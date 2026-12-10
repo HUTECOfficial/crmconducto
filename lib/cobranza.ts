@@ -98,7 +98,11 @@ export function situacionCobranzaPoliza<R extends ReciboExistente>(
   const resumen = resumirCobranza(activos, poliza.primaTotal, hoy)
   const reciboActual = reciboEnCurso(activos)
   const diasRestantes = reciboActual ? differenceInCalendarDays(reciboActual.fechaLimite, hoy) : undefined
-  const estado: EstadoCobranzaPoliza = resumen.estatus === 'sin_recibos' ? 'pendiente' : resumen.estatus
+  // El estado sigue al recibo en curso: si su pago ya se registró y espera validación, la póliza
+  // está "por validar" aunque haya recibos posteriores vencidos (no cae en Vencidas ni en Pendientes).
+  const estado: EstadoCobranzaPoliza = reciboActual?.estatus === 'por_validar'
+    ? 'por_validar'
+    : resumen.estatus === 'sin_recibos' ? 'pendiente' : resumen.estatus
 
   return {
     estado,

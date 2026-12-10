@@ -46,12 +46,26 @@ test('un pago por validar pinta morado y no cuenta como cobrado', () => {
     { primaTotal: 2_000, primaCobrada: 0 },
     '2026-10-16',
   )
-  assert.equal(situacion.estado, 'pendiente')
+  assert.equal(situacion.estado, 'por_validar')
   assert.equal(situacion.semaforo, 'morado')
   assert.equal(situacion.cobrado, 0)
   assert.equal(situacion.porValidar, 1_000)
   assert.equal(situacion.pendiente, 1_000)
   // No se avanza al recibo 2 hasta validar el 1.
+  assert.equal(situacion.reciboActual?.id, 'r1')
+})
+
+test('si el recibo en curso ya tiene pago por validar, la póliza no queda en Vencidas aunque otro recibo esté vencido', () => {
+  const situacion = situacionCobranzaPoliza(
+    [
+      recibo({ estatus: 'por_validar', fechaLimite: '2026-10-23' }),
+      recibo({ id: 'r2', numeroRecibo: 2, fechaLimite: '2026-11-22' }),
+    ],
+    { primaTotal: 2_000, primaCobrada: 0 },
+    '2026-11-24',
+  )
+  assert.equal(situacion.estado, 'por_validar')
+  assert.equal(situacion.semaforo, 'morado')
   assert.equal(situacion.reciboActual?.id, 'r1')
 })
 
