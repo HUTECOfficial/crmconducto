@@ -7,22 +7,12 @@ import { GlassCard } from "@/components/glass-card"
 import { ProtectedRoute } from "@/components/protected-route"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { ChevronRight, Download, ExternalLink, File, FileImage, FileSpreadsheet, FileText, Folder, HardDrive, Loader2, RefreshCw, Search } from "lucide-react"
+import Link from "next/link"
+import { ChevronRight, HardDrive, Loader2, RefreshCw, Search, UserCheck } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "@/contexts/auth-context"
-
-interface Archivo {
-  id: string
-  nombre: string
-  mime_type: string
-  es_carpeta: boolean
-  padre_id: string | null
-  ruta: string
-  tamano: number | null
-  modificado_en: string | null
-  modificado_por: string | null
-  enlace: string | null
-}
+import { BarraProgreso, BotonSubir, FilaArchivo, ZonaSoltar, useSubidaDrive } from "@/components/drive-archivos"
+import type { ArchivoDrive as Archivo } from "@/lib/drive-subida"
 
 interface Estado {
   completo: boolean
@@ -34,31 +24,6 @@ interface Respuesta {
   carpeta: Archivo | null
   estado: Estado | null
 }
-
-const formatoTamano = (bytes: number | null) => {
-  if (!bytes) return "—"
-  const unidades = ["B", "KB", "MB", "GB"]
-  let valor = bytes
-  let i = 0
-  while (valor >= 1024 && i < unidades.length - 1) { valor /= 1024; i++ }
-  return `${valor.toFixed(valor < 10 && i > 0 ? 1 : 0)} ${unidades[i]}`
-}
-
-const formatoFecha = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" }) : "—"
-
-function IconoArchivo({ archivo }: { archivo: Archivo }) {
-  const clase = "h-5 w-5 shrink-0"
-  if (archivo.es_carpeta) return <Folder className={`${clase} text-amber-500`} />
-  if (archivo.mime_type === "application/pdf") return <FileText className={`${clase} text-red-500`} />
-  if (archivo.mime_type.startsWith("image/")) return <FileImage className={`${clase} text-violet-500`} />
-  if (/spreadsheet|excel|csv/.test(archivo.mime_type)) return <FileSpreadsheet className={`${clase} text-green-600`} />
-  if (/document|word/.test(archivo.mime_type)) return <FileText className={`${clase} text-blue-500`} />
-  return <File className={`${clase} text-muted-foreground`} />
-}
-
-// Los documentos nativos de Google (Docs, Hojas…) no se descargan directo: se abren en Drive.
-const descargable = (archivo: Archivo) => !archivo.es_carpeta && !archivo.mime_type.startsWith("application/vnd.google-apps.")
 
 export default function ArchivosPage() {
   const { usuario } = useAuth()
@@ -74,6 +39,28 @@ export default function ArchivosPage() {
 
   const carpetaId = pila[pila.length - 1]?.id || null
   const busquedaLimpia = busqueda.trim()
+  const [clientesLigados, setClientesLigados] = useState<Array<{ id: string; nombre: string }>>([])
+
+  const carpetaAbierta = useRef(carpetaId)
+  carpetaAbierta.current = busquedaLimpia ? null : carpetaId
+  const { subir, progreso, subiendo } = useSubidaDrive(busquedaLimpia ? null : carpetaId, usuario?.email, archivo => {
+    cache.current.delete(`carpeta=${archivo.padre_id}`)
+    // Aparece sin recargar si sigues en la carpeta donde se subió.
+    if (archivo.padre_id !== carpetaAbierta.current) return
+    setArchivos(actuales => [...actuales.filter(a => a.id !== archivo.id), archivo].sort((a, b) => Number(b.es_carpeta) - Number(a.es_carpeta) || a.nombre.localeCompare(b.nombre)))
+  })
+
+  // ¿De qué cliente es la carpeta abierta?
+  useEffect(() => {
+    setClientesLigados([])
+    if (!usuario || !carpetaId || busquedaLimpia) return
+    let vigente = true
+    fetch(`/api/drive/clientes/?carpeta=${carpetaId}`, { headers: { "x-crm-usuario": usuario.email } })
+      .then(respuesta => respuesta.json())
+      .then(datos => { if (vigente) setClientesLigados(datos.clientes || []) })
+      .catch(() => {})
+    return () => { vigente = false }
+  }, [usuario, carpetaId, busquedaLimpia])
 
   const cargar = useCallback(async (forzar = false) => {
     if (!usuario) return
@@ -149,10 +136,18 @@ export default function ArchivosPage() {
             subtitle="Unidad compartida Conducto Archivos (Google Drive)"
             showSearch={false}
             action={
-              <Button variant="outline" className="gap-2" disabled={sincronizando} onClick={() => void sincronizar(true)}>
-                <RefreshCw className={`h-4 w-4 ${sincronizando ? "animate-spin" : ""}`} />
-                {sincronizando ? "Sincronizando…" : "Sincronizar"}
-              </Button>
+              <div className="flex gap-2">
+                <Button variant="outline" className="gap-2" disabled={sincronizando} onClick={() => void sincronizar(true)}>
+                  <RefreshCw className={`h-4 w-4 ${sincronizando ? "animate-spin" : ""}`} />
+                  {sincronizando ? "Sincronizando…" : "Sincronizar"}
+                </Button>
+                <BotonSubir
+                  subir={subir}
+                  subiendo={subiendo}
+                  deshabilitado={!carpetaId || !!busquedaLimpia}
+                  titulo={!carpetaId || busquedaLimpia ? "Abre la carpeta donde quieres subir los archivos" : undefined}
+                />
+              </div>
             }
           />
 
@@ -186,42 +181,35 @@ export default function ArchivosPage() {
               )}
             </div>
 
+            {clientesLigados.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {clientesLigados.map(cliente => (
+                  <Link key={cliente.id} href={`/clientes/?cliente=${cliente.id}`} className="inline-flex items-center gap-1.5 rounded-full bg-green-500/10 px-3 py-1 text-xs font-medium text-green-700 dark:text-green-300 hover:bg-green-500/20">
+                    <UserCheck className="h-3.5 w-3.5" />Carpeta del cliente {cliente.nombre}
+                  </Link>
+                ))}
+              </div>
+            )}
+
+            <BarraProgreso progreso={progreso} />
+
             {estado && !estado.completo && (
               <p className="rounded-xl bg-primary/10 px-3 py-2 text-sm text-primary flex items-center gap-2">
                 <Loader2 className="h-4 w-4 animate-spin" />Indexando la unidad por primera vez; puede tardar unos minutos y ya puedes ir buscando.
               </p>
             )}
 
-            <div className="divide-y divide-border/60">
-              {cargando && !archivos.length ? (
-                <p className="py-10 text-center text-sm text-muted-foreground flex items-center justify-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />Cargando…</p>
-              ) : !archivos.length ? (
-                <p className="py-10 text-center text-sm text-muted-foreground">{busquedaLimpia ? "Sin resultados" : "Carpeta vacía"}</p>
-              ) : archivos.map(archivo => (
-                <div key={archivo.id} className="group flex items-center gap-3 py-2.5 px-2 rounded-lg hover:bg-muted/50 cursor-pointer" onClick={() => abrir(archivo)}>
-                  <IconoArchivo archivo={archivo} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{archivo.nombre}</p>
-                    {busquedaLimpia && archivo.ruta && <p className="truncate text-xs text-muted-foreground">{archivo.ruta}</p>}
-                  </div>
-                  <span className="hidden md:block w-36 truncate text-xs text-muted-foreground">{archivo.modificado_por || ""}</span>
-                  <span className="hidden sm:block w-24 text-xs text-muted-foreground">{formatoFecha(archivo.modificado_en)}</span>
-                  <span className="hidden sm:block w-16 text-right text-xs text-muted-foreground">{archivo.es_carpeta ? "" : formatoTamano(archivo.tamano)}</span>
-                  <div className="flex w-16 justify-end gap-1" onClick={evento => evento.stopPropagation()}>
-                    {descargable(archivo) && (
-                      <Button asChild variant="ghost" size="icon" className="h-8 w-8" title="Descargar">
-                        <a href={`https://drive.google.com/uc?export=download&id=${archivo.id}`} target="_blank" rel="noreferrer"><Download className="h-4 w-4" /></a>
-                      </Button>
-                    )}
-                    {archivo.enlace && (
-                      <Button asChild variant="ghost" size="icon" className="h-8 w-8" title="Abrir en Drive">
-                        <a href={archivo.enlace} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" /></a>
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <ZonaSoltar activa={!!carpetaId && !busquedaLimpia} alSoltar={archivos => void subir(archivos)}>
+              <div className="divide-y divide-border/60 min-h-[120px]">
+                {cargando && !archivos.length ? (
+                  <p className="py-10 text-center text-sm text-muted-foreground flex items-center justify-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />Cargando…</p>
+                ) : !archivos.length ? (
+                  <p className="py-10 text-center text-sm text-muted-foreground">{busquedaLimpia ? "Sin resultados" : carpetaId ? "Carpeta vacía: arrastra archivos aquí para subirlos" : "Carpeta vacía"}</p>
+                ) : archivos.map(archivo => (
+                  <FilaArchivo key={archivo.id} archivo={archivo} conRuta={!!busquedaLimpia} alAbrir={abrir} />
+                ))}
+              </div>
+            </ZonaSoltar>
           </GlassCard>
         </main>
       </div>

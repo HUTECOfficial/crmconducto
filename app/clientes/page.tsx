@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ProtectedRoute } from "@/components/protected-route"
 import { PdfUploadZone } from "@/components/pdf-upload-zone"
 import { ClienteDocumentos } from "@/components/cliente-documentos"
+import { ClienteDrive } from "@/components/cliente-drive"
 import { EventoRapidoButton } from "@/components/evento-rapido-button"
 import { WhatsAppShareButton } from "@/components/whatsapp-share-button"
 import { toast } from "sonner"
@@ -505,7 +506,7 @@ function ClientesContent() {
 
           {/* Modal Detalle */}
           <Dialog open={modalDetalle} onOpenChange={setModalDetalle}>
-            <DialogContent className="sm:max-w-[520px]">
+            <DialogContent className="sm:max-w-[640px] max-h-[90vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary/20 to-secondary/20 flex items-center justify-center text-lg font-bold text-primary">
@@ -570,6 +571,12 @@ function ClientesContent() {
                         ))}
                       </div>
                     )}
+                  </div>
+
+                  {/* Carpeta en Conducto Archivos (Google Drive) */}
+                  <div>
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Carpeta en Drive</p>
+                    <ClienteDrive clienteId={clienteSeleccionado.id} />
                   </div>
 
                   {clienteSeleccionado.notas && (

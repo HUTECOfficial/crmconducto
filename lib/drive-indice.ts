@@ -194,3 +194,10 @@ export async function contenidoCarpeta(db: SupabaseClient, carpetaId: string | n
   if (error) throw error
   return data as ArchivoIndice[]
 }
+
+/** Registra al momento un archivo o carpeta recién creado desde el CRM (sin esperar la sincronización). */
+export async function indexarArchivo(db: SupabaseClient, archivo: ArchivoDrive): Promise<ArchivoIndice> {
+  const [fila] = await conRutas(db, [filaDesdeArchivo(archivo, idUnidadDrive())])
+  await guardarFilas(db, [fila])
+  return fila
+}

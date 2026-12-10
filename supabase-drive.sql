@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS drive_archivos (
 CREATE INDEX IF NOT EXISTS idx_drive_archivos_busqueda ON drive_archivos USING GIN (busqueda gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS idx_drive_archivos_padre ON drive_archivos (padre_id);
 CREATE INDEX IF NOT EXISTS idx_drive_archivos_modificado ON drive_archivos (modificado_en DESC);
+-- Sólo carpetas (≈41 mil filas): buscarlas por nombre y recorrerlas por id sin leer toda la tabla.
+CREATE INDEX IF NOT EXISTS idx_drive_carpetas_nombre ON drive_archivos (nombre) WHERE es_carpeta;
+CREATE INDEX IF NOT EXISTS idx_drive_carpetas_id ON drive_archivos (id) WHERE es_carpeta;
 
 -- Una sola fila: hasta dónde va la sincronización.
 CREATE TABLE IF NOT EXISTS drive_sync_estado (
@@ -100,3 +103,20 @@ $$;
 -- Sólo el servidor (llave service_role) lee y escribe: sin políticas, el navegador no tiene acceso.
 ALTER TABLE drive_archivos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE drive_sync_estado ENABLE ROW LEVEL SECURITY;
+
+-- ============================================================
+-- Clientes ↔ carpetas de Drive
+-- confirmado: es su carpeta · sugerido: falta que alguien lo confirme · descartado: no es (no se vuelve a sugerir)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS cliente_carpetas_drive (
+  cliente_id      UUID NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+  carpeta_id      TEXT NOT NULL,
+  estado          TEXT NOT NULL DEFAULT 'sugerido' CHECK (estado IN ('confirmado', 'sugerido', 'descartado')),
+  origen          TEXT NOT NULL CHECK (origen IN ('nombre', 'palabras', 'poliza', 'manual')),
+  detalle         TEXT,
+  actualizado_por TEXT,
+  actualizado_en  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (cliente_id, carpeta_id)
+);
+CREATE INDEX IF NOT EXISTS idx_cliente_carpetas_drive_carpeta ON cliente_carpetas_drive (carpeta_id);
+ALTER TABLE cliente_carpetas_drive ENABLE ROW LEVEL SECURITY;
