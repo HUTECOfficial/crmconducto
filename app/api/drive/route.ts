@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server"
-import { usuarios } from "@/data/usuarios"
+import { MENSAJE_SIN_SESION, usuarioDeSesion } from "@/lib/sesion-servidor"
 import { supabaseServidor } from "@/lib/supabase-servidor"
 import { COLUMNAS_INDICE, buscarEnIndice, contenidoCarpeta } from "@/lib/drive-indice"
 
@@ -11,9 +11,8 @@ export const dynamic = "force-dynamic"
  * `?q=` busca en toda la unidad; `?carpeta=<id>` lista una carpeta (sin parámetros, la raíz).
  */
 export async function GET(request: NextRequest) {
-  const email = request.headers.get("x-crm-usuario")?.toLowerCase() || ""
-  if (!usuarios.some(u => u.email.toLowerCase() === email && u.activo)) {
-    return NextResponse.json({ error: "Inicia sesión en el CRM" }, { status: 401 })
+  if (!usuarioDeSesion(request)) {
+    return NextResponse.json({ error: MENSAJE_SIN_SESION }, { status: 401 })
   }
   const parametros = request.nextUrl.searchParams
   const busqueda = parametros.get("q")?.trim() || ""

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { z } from "zod"
-import { usuarios } from "@/data/usuarios"
+import { MENSAJE_SIN_SESION, usuarioDeSesion } from "@/lib/sesion-servidor"
 import { supabaseServidor } from "@/lib/supabase-servidor"
 import { idUnidadDrive, iniciarSubida, obtenerArchivo } from "@/lib/google-drive"
 import { indexarArchivo } from "@/lib/drive-indice"
@@ -10,10 +10,8 @@ export const dynamic = "force-dynamic"
 
 const MAX_BYTES = 500 * 1024 * 1024
 
-const usuarioActivo = (request: NextRequest) => {
-  const email = request.headers.get("x-crm-usuario")?.toLowerCase() || ""
-  return usuarios.find(u => u.email.toLowerCase() === email && u.activo)
-}
+// Sólo con la cookie de sesión firmada (ver lib/sesion-servidor.ts).
+const usuarioActivo = usuarioDeSesion
 
 const Inicio = z.object({
   nombre: z.string().trim().min(1).max(250),
@@ -25,7 +23,7 @@ const Inicio = z.object({
 /** Paso 1: abre la subida en la carpeta indicada y regresa la URL a la que el navegador manda el archivo. */
 export async function POST(request: NextRequest) {
   const usuario = usuarioActivo(request)
-  if (!usuario) return NextResponse.json({ error: "Inicia sesión en el CRM" }, { status: 401 })
+  if (!usuario) return NextResponse.json({ error: MENSAJE_SIN_SESION }, { status: 401 })
   const datos = Inicio.safeParse(await request.json().catch(() => null))
   if (!datos.success) return NextResponse.json({ error: "Archivo inválido (máximo 500 MB)" }, { status: 400 })
   try {
@@ -49,7 +47,7 @@ export async function POST(request: NextRequest) {
 
 /** Paso 2: el navegador avisa que terminó; se agrega al índice para que aparezca sin esperar. */
 export async function PUT(request: NextRequest) {
-  if (!usuarioActivo(request)) return NextResponse.json({ error: "Inicia sesión en el CRM" }, { status: 401 })
+  if (!usuarioActivo(request)) return NextResponse.json({ error: MENSAJE_SIN_SESION }, { status: 401 })
   const datos = z.object({ id: z.string().min(5).max(100) }).safeParse(await request.json().catch(() => null))
   if (!datos.success) return NextResponse.json({ error: "Falta el id" }, { status: 400 })
   try {

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { verifyAuthenticationResponse } from '@simplewebauthn/server'
 import { supabase } from '@/lib/supabase'
 import { consumirReto, errorJson, relyingParty } from '@/lib/passkeys-server'
+import { ponerCookieSesion } from '@/lib/sesion-servidor'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,7 +39,8 @@ export async function POST(request: NextRequest) {
     if (!verificacion.verified) return errorJson('No se pudo verificar Face ID', 401)
 
     await supabase.rpc('actualizar_uso_passkey', { p_credential_id: credentialId, p_counter: verificacion.authenticationInfo.newCounter })
-    return NextResponse.json({ email: guardada.email }, { headers: { 'Cache-Control': 'no-store' } })
+    // Face ID verificado en el servidor: también entrega la cookie de sesión firmada.
+    return ponerCookieSesion(NextResponse.json({ email: guardada.email }, { headers: { 'Cache-Control': 'no-store' } }), guardada.email)
   } catch (error: any) {
     console.error('Passkey ingreso/verificar:', error?.message)
     return errorJson('No se pudo verificar Face ID', 401)

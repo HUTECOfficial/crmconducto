@@ -79,12 +79,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const usuarioEncontrado = usuarios.find((u) => u.email.toLowerCase() === correo && u.activo)
       let contrasenaValida = false
       if (usuarioEncontrado && password) {
-        const { data, error } = await supabase.rpc('verificar_contrasena', { p_email: correo, p_password: password })
-        if (error) {
-          console.error('Error al verificar contraseña:', error.message)
-          return { success: false, error: 'No fue posible verificar la contraseña. Intenta de nuevo.' }
+        // El servidor verifica y entrega la cookie de sesión firmada (la piden Archivos y Drive).
+        const respuesta = await fetch('/api/sesion/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: correo, password }),
+        }).catch(() => null)
+        if (respuesta && (respuesta.ok || respuesta.status === 401 || respuesta.status === 400)) {
+          contrasenaValida = respuesta.ok
+        } else {
+          // Si la ruta no responde, se verifica como antes para no dejar a nadie fuera del CRM.
+          const { data, error } = await supabase.rpc('verificar_contrasena', { p_email: correo, p_password: password })
+          if (error) {
+            console.error('Error al verificar contraseña:', error.message)
+            return { success: false, error: 'No fue posible verificar la contraseña. Intenta de nuevo.' }
+          }
+          contrasenaValida = data === true
         }
-        contrasenaValida = data === true
       }
 
       if (!usuarioEncontrado || !contrasenaValida) {
@@ -184,6 +195,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const cleanupSession = async () => {
+    void fetch('/api/sesion/', { method: 'DELETE' }).catch(() => {})
     setUsuarioBitacora(null)
     setUsuario(null)
     setSession(null)

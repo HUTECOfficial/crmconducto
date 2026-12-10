@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { z } from "zod"
-import { usuarios } from "@/data/usuarios"
+import { MENSAJE_SIN_SESION, usuarioDeSesion } from "@/lib/sesion-servidor"
 import { supabaseServidor } from "@/lib/supabase-servidor"
 import { crearCarpeta } from "@/lib/google-drive"
 import { indexarArchivo } from "@/lib/drive-indice"
@@ -9,10 +9,8 @@ import { carpetasDeClientes, ligasDeCliente, olvidarCarpetasDeClientes, sugerirP
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-const usuarioActivo = (request: NextRequest) => {
-  const email = request.headers.get("x-crm-usuario")?.toLowerCase() || ""
-  return usuarios.find(u => u.email.toLowerCase() === email && u.activo)
-}
+// Sólo con la cookie de sesión firmada (ver lib/sesion-servidor.ts).
+const usuarioActivo = usuarioDeSesion
 
 /**
  * Carpetas de Drive del cliente (`?cliente=`): confirmadas y sugeridas. La primera vez que se
@@ -20,7 +18,7 @@ const usuarioActivo = (request: NextRequest) => {
  * Con `?carpeta=` regresa los clientes ligados a esa carpeta.
  */
 export async function GET(request: NextRequest) {
-  if (!usuarioActivo(request)) return NextResponse.json({ error: "Inicia sesión en el CRM" }, { status: 401 })
+  if (!usuarioActivo(request)) return NextResponse.json({ error: MENSAJE_SIN_SESION }, { status: 401 })
   const clienteId = request.nextUrl.searchParams.get("cliente")
   const carpetaId = request.nextUrl.searchParams.get("carpeta")
   try {
@@ -49,7 +47,7 @@ const Cambio = z.union([
 /** Confirmar, descartar o ligar a mano una carpeta; o crear la carpeta del cliente en "AAAAA VIGENTES". */
 export async function POST(request: NextRequest) {
   const usuario = usuarioActivo(request)
-  if (!usuario) return NextResponse.json({ error: "Inicia sesión en el CRM" }, { status: 401 })
+  if (!usuario) return NextResponse.json({ error: MENSAJE_SIN_SESION }, { status: 401 })
   const cambio = Cambio.safeParse(await request.json().catch(() => null))
   if (!cambio.success) return NextResponse.json({ error: "Petición inválida" }, { status: 400 })
   try {

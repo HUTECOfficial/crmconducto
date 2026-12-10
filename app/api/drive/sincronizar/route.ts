@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server"
-import { usuarios } from "@/data/usuarios"
+import { MENSAJE_SIN_SESION, usuarioDeSesion } from "@/lib/sesion-servidor"
 import { supabaseServidor } from "@/lib/supabase-servidor"
 import { sincronizarDrive } from "@/lib/drive-indice"
 
@@ -9,9 +9,8 @@ export const maxDuration = 60
 
 /** La pantalla Archivos la llama al abrirse: trae los cambios de Drive si pasó más de un minuto. */
 export async function POST(request: NextRequest) {
-  const email = request.headers.get("x-crm-usuario")?.toLowerCase() || ""
-  if (!usuarios.some(u => u.email.toLowerCase() === email && u.activo)) {
-    return NextResponse.json({ error: "Inicia sesión en el CRM" }, { status: 401 })
+  if (!usuarioDeSesion(request)) {
+    return NextResponse.json({ error: MENSAJE_SIN_SESION }, { status: 401 })
   }
   return sincronizar(60_000)
 }
