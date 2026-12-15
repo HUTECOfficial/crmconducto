@@ -59,6 +59,55 @@ export const usuarios: Usuario[] = [
     avatar: "/placeholder.svg?height=40&width=40",
     activo: true,
   },
+  // Resto del equipo, con el mismo perfil que Maggie, Gael y Montse.
+  {
+    id: "7",
+    nombre: "Rosario Ferro",
+    email: "rosario@crm.com",
+    rol: "gerencia",
+    avatar: "/placeholder.svg?height=40&width=40",
+    activo: true,
+  },
+  {
+    id: "8",
+    nombre: "Miriam Ortiz",
+    email: "miriam@crm.com",
+    rol: "gerencia",
+    avatar: "/placeholder.svg?height=40&width=40",
+    activo: true,
+  },
+  {
+    id: "9",
+    nombre: "Socorro Gallardo",
+    email: "socorro@crm.com",
+    rol: "gerencia",
+    avatar: "/placeholder.svg?height=40&width=40",
+    activo: true,
+  },
+  {
+    id: "10",
+    nombre: "Rocío Aguilera",
+    email: "rocio@crm.com",
+    rol: "gerencia",
+    avatar: "/placeholder.svg?height=40&width=40",
+    activo: true,
+  },
+  {
+    id: "11",
+    nombre: "Bernardo Aguilera",
+    email: "bernardo@crm.com",
+    rol: "gerencia",
+    avatar: "/placeholder.svg?height=40&width=40",
+    activo: true,
+  },
+  {
+    id: "12",
+    nombre: "Blanca Prado",
+    email: "blanca@crm.com",
+    rol: "gerencia",
+    avatar: "/placeholder.svg?height=40&width=40",
+    activo: true,
+  },
 ]
 
 // Permisos por rol

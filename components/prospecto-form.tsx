@@ -195,6 +195,12 @@ export function ProspectoForm({ onClose }: ProspectoFormProps) {
               <SelectItem value="Montse">Montse</SelectItem>
               <SelectItem value="Maggie Huape">Maggie Huape</SelectItem>
               <SelectItem value="Gael García">Gael García</SelectItem>
+              <SelectItem value="Rosario Ferro">Rosario Ferro</SelectItem>
+              <SelectItem value="Miriam Ortiz">Miriam Ortiz</SelectItem>
+              <SelectItem value="Socorro Gallardo">Socorro Gallardo</SelectItem>
+              <SelectItem value="Rocío Aguilera">Rocío Aguilera</SelectItem>
+              <SelectItem value="Bernardo Aguilera">Bernardo Aguilera</SelectItem>
+              <SelectItem value="Blanca Prado">Blanca Prado</SelectItem>
               <SelectItem value="Daniela">Daniela</SelectItem>
             </SelectContent>
           </Select>
