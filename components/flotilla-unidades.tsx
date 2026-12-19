@@ -9,6 +9,9 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Plus, Edit2, Eye, XCircle } from "lucide-react"
 import { toast } from "sonner"
+import { todayDateOnly } from "@/lib/date-only"
+
+const fecha = (valor?: string) => valor ? new Date(`${valor}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" }) : "—"
 
 const emptyForm = {
   numeroInciso: "",
@@ -18,10 +21,13 @@ const emptyForm = {
   placas: "",
   numeroSerie: "",
   primaTotal: "",
+  vigenciaInicio: "",
+  vigenciaFin: "",
 }
 
 export function FlotillaUnidades({ polizaId }: { polizaId: string }) {
-  const { flotillaUnidades, agregarUnidadFlotilla, actualizarUnidadFlotilla, desactivarUnidadFlotilla } = useSupabase()
+  const { polizas, flotillaUnidades, agregarUnidadFlotilla, actualizarUnidadFlotilla, desactivarUnidadFlotilla } = useSupabase()
+  const poliza = polizas.find(item => item.id === polizaId)
   const [form, setForm] = useState(emptyForm)
   const [editando, setEditando] = useState<FlotillaUnidad | null>(null)
   const [detalle, setDetalle] = useState<FlotillaUnidad | null>(null)
@@ -31,7 +37,13 @@ export function FlotillaUnidades({ polizaId }: { polizaId: string }) {
 
   const abrirAlta = () => {
     setEditando(null)
-    setForm(emptyForm)
+    // Cada unidad entra cuando se da de alta; el fin suele ser el mismo de la póliza
+    const hoy = todayDateOnly()
+    setForm({
+      ...emptyForm,
+      vigenciaInicio: poliza?.vigenciaInicio && poliza.vigenciaInicio > hoy ? poliza.vigenciaInicio : hoy,
+      vigenciaFin: poliza?.vigenciaFin || "",
+    })
     setModalForm(true)
   }
 
@@ -45,6 +57,8 @@ export function FlotillaUnidades({ polizaId }: { polizaId: string }) {
       placas: unidad.placas || "",
       numeroSerie: unidad.numeroSerie || "",
       primaTotal: unidad.primaTotal?.toString() || "",
+      vigenciaInicio: unidad.vigenciaInicio || "",
+      vigenciaFin: unidad.vigenciaFin || poliza?.vigenciaFin || "",
     })
     setDetalle(null)
     setModalForm(true)
@@ -61,6 +75,11 @@ export function FlotillaUnidades({ polizaId }: { polizaId: string }) {
       return
     }
 
+    if (form.vigenciaInicio && form.vigenciaFin && form.vigenciaFin <= form.vigenciaInicio) {
+      toast.error("El fin de vigencia debe ser posterior al inicio")
+      return
+    }
+
     setGuardando(true)
     try {
       const datos = {
@@ -71,6 +90,8 @@ export function FlotillaUnidades({ polizaId }: { polizaId: string }) {
         placas: form.placas || undefined,
         numeroSerie: form.numeroSerie || undefined,
         primaTotal,
+        vigenciaInicio: form.vigenciaInicio || undefined,
+        vigenciaFin: form.vigenciaFin || undefined,
         activa: editando?.activa ?? true,
       }
       if (editando) await actualizarUnidadFlotilla(editando.id, datos)
@@ -116,6 +137,7 @@ export function FlotillaUnidades({ polizaId }: { polizaId: string }) {
                 <th className="p-2 text-left">Número de inciso</th>
                 <th className="p-2 text-left">Unidad</th>
                 <th className="p-2 text-left">Placas</th>
+                <th className="p-2 text-left">Vigencia</th>
                 <th className="p-2 text-left">Estatus</th>
                 <th className="p-2 text-center">Acciones</th>
               </tr>
@@ -126,6 +148,7 @@ export function FlotillaUnidades({ polizaId }: { polizaId: string }) {
                   <td className="p-2 font-mono font-semibold">{unidad.numeroInciso}</td>
                   <td className="p-2">{[unidad.marca, unidad.modelo].filter(Boolean).join(" ") || unidad.descripcion || "—"}</td>
                   <td className="p-2">{unidad.placas || "—"}</td>
+                  <td className="p-2 whitespace-nowrap">{unidad.vigenciaInicio || unidad.vigenciaFin ? `${fecha(unidad.vigenciaInicio)} – ${fecha(unidad.vigenciaFin || poliza?.vigenciaFin)}` : "—"}</td>
                   <td className="p-2"><Badge variant="outline">{unidad.activa ? "Activa" : "Inactiva"}</Badge></td>
                   <td className="p-2">
                     <div className="flex justify-center gap-1">
@@ -150,6 +173,11 @@ export function FlotillaUnidades({ polizaId }: { polizaId: string }) {
             <div className="space-y-1"><Label>Modelo</Label><Input value={form.modelo} onChange={event => setForm(prev => ({ ...prev, modelo: event.target.value }))} /></div>
             <div className="space-y-1"><Label>Placas</Label><Input value={form.placas} onChange={event => setForm(prev => ({ ...prev, placas: event.target.value }))} /></div>
             <div className="space-y-1"><Label>Número de serie</Label><Input value={form.numeroSerie} onChange={event => setForm(prev => ({ ...prev, numeroSerie: event.target.value }))} /></div>
+            <div className="space-y-1"><Label>Inicio de vigencia</Label><Input type="date" value={form.vigenciaInicio} onChange={event => setForm(prev => ({ ...prev, vigenciaInicio: event.target.value }))} /></div>
+            <div className="space-y-1"><Label>Fin de vigencia</Label><Input type="date" value={form.vigenciaFin} min={form.vigenciaInicio || undefined} onChange={event => setForm(prev => ({ ...prev, vigenciaFin: event.target.value }))} /></div>
+            {poliza?.vigenciaFin && form.vigenciaFin !== poliza.vigenciaFin && (
+              <p className="col-span-2 text-xs text-muted-foreground">La póliza termina el {fecha(poliza.vigenciaFin)}. <button type="button" className="underline" onClick={() => setForm(prev => ({ ...prev, vigenciaFin: poliza.vigenciaFin }))}>Usar esa fecha</button></p>
+            )}
             <div className="space-y-1 col-span-2"><Label>Descripción</Label><Input value={form.descripcion} onChange={event => setForm(prev => ({ ...prev, descripcion: event.target.value }))} /></div>
           </div>
           <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setModalForm(false)}>Cancelar</Button><Button disabled={guardando} onClick={guardar}>{guardando ? "Guardando..." : "Guardar"}</Button></div>
@@ -170,6 +198,8 @@ export function FlotillaUnidades({ polizaId }: { polizaId: string }) {
                   ["Placas", detalle.placas || "—"],
                   ["Número de serie", detalle.numeroSerie || "—"],
                   ["Prima total", detalle.primaTotal === undefined ? "—" : `$${detalle.primaTotal.toLocaleString()}`],
+                  ["Inicio de vigencia", fecha(detalle.vigenciaInicio)],
+                  ["Fin de vigencia", fecha(detalle.vigenciaFin || poliza?.vigenciaFin)],
                   ["Estatus", detalle.activa ? "Activa" : "Inactiva"],
                 ].map(([label, value]) => <div key={label}><p className="text-xs text-muted-foreground">{label}</p><p className="font-medium">{value}</p></div>)}
               </div>

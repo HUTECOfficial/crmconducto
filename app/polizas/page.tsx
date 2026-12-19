@@ -29,7 +29,7 @@ import { RAMOS, etiquetaRamo } from "@/lib/ramos"
 import { situacionRenovacion } from "@/lib/renovaciones"
 import { PolizaCobranzaPanel } from "@/components/poliza-cobranza-panel"
 import { registrarEnBitacora } from "@/lib/bitacora-registro"
-import { coincideTerminos, terminosBusqueda } from "@/lib/busqueda"
+import { coincideTerminos, normalizarBusqueda, terminosBusqueda } from "@/lib/busqueda"
 import { useListaPorTandas } from "@/hooks/use-lista-por-tandas"
 import { CargarMas } from "@/components/cargar-mas"
 import { EquivalenteUdi } from "@/components/equivalente-udi"
@@ -102,10 +102,21 @@ function PolizasContent() {
   const [mostrarSugerencias, setMostrarSugerencias] = useState(false)
   const clienteRef = useRef<HTMLDivElement>(null)
 
-  const sugerenciasClientes = useMemo(() => clientes
-    .filter(c => c.nombre.toLowerCase().includes(busquedaCliente.toLowerCase()) && c.estatus === "activo")
-    .sort((a, b) => a.nombre.localeCompare(b.nombre))
-    .slice(0, 8), [clientes, busquedaCliente])
+  // Sin acentos y en cualquier orden ("maria camou" encuentra "María Camou"). Los inactivos también
+  // salen (al final): un cliente sin pólizas vigentes puede contratar una nueva.
+  const sugerenciasClientes = useMemo(() => {
+    const terminos = terminosBusqueda(busquedaCliente)
+    return clientes
+      .filter(c => coincideTerminos(normalizarBusqueda(`${c.nombre} ${c.empresa || ""}`), terminos))
+      .sort((a, b) => Number(a.estatus !== "activo") - Number(b.estatus !== "activo") || a.nombre.localeCompare(b.nombre))
+      .slice(0, 8)
+  }, [clientes, busquedaCliente])
+  // Si escribieron el nombre completo sin elegirlo de la lista, se toma ese cliente.
+  const clienteEscrito = useMemo(() => {
+    const nombre = normalizarBusqueda(busquedaCliente).replace(/\s+/g, " ")
+    const iguales = nombre ? clientes.filter(c => normalizarBusqueda(c.nombre).replace(/\s+/g, " ") === nombre) : []
+    return iguales.length === 1 ? iguales[0] : undefined
+  }, [clientes, busquedaCliente])
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -117,6 +128,9 @@ function PolizasContent() {
     return () => document.removeEventListener("mousedown", handleClick)
   }, [])
 
+  // Fin de vigencia capturado a mano (o leído del PDF): el cálculo automático de un año ya no lo pisa
+  const [finManual, setFinManual] = useState(false)
+  const [editFinManual, setEditFinManual] = useState(false)
   const [nuevaPoliza, setNuevaPoliza] = useState({
     clienteId: "", companiaId: "", ramo: "" as SPoliza["ramo"] | "",
     numeroPoliza: "", inciso: "", endoso: "", nombreAsegurado: "",
@@ -213,6 +227,18 @@ function PolizasContent() {
     })
   }, [polizaSeleccionada?.id])
 
+  // Los incisos de una flotilla entran durante el año pero terminan cuando termina la flotilla:
+  // si ya hay incisos con ese número de póliza, su fin de vigencia se propone en lugar de un año.
+  const finFlotillaExistente = useMemo(() => {
+    const numero = nuevaPoliza.numeroPoliza.trim().toUpperCase()
+    if (nuevaPoliza.ramo !== "flotilla" || !numero || !nuevaPoliza.vigenciaInicio) return undefined
+    return polizas
+      .filter(poliza => poliza.ramo === "flotilla" && poliza.numeroPoliza.trim().toUpperCase() === numero && poliza.vigenciaFin > nuevaPoliza.vigenciaInicio)
+      .map(poliza => poliza.vigenciaFin)
+      .sort()
+      .pop()
+  }, [polizas, nuevaPoliza.numeroPoliza, nuevaPoliza.ramo, nuevaPoliza.vigenciaInicio])
+
   useEffect(() => {
     if (!nuevaPoliza.vigenciaInicio) return
     try {
@@ -223,14 +249,14 @@ function PolizasContent() {
       )
       setNuevaPoliza(poliza => ({
         ...poliza,
-        vigenciaFin: vigencias.vigenciaAnualFin,
+        vigenciaFin: finManual && poliza.ramo !== "vida" && poliza.vigenciaFin ? poliza.vigenciaFin : finFlotillaExistente ?? vigencias.vigenciaAnualFin,
         vigenciaPagoFin: vigencias.vigenciaPagoFin || "",
         vigenciaProductoFin: vigencias.vigenciaProductoFin || "",
       }))
     } catch {
       setNuevaPoliza(poliza => ({ ...poliza, vigenciaPagoFin: "", vigenciaProductoFin: "" }))
     }
-  }, [nuevaPoliza.vigenciaInicio, nuevaPoliza.ramo, nuevaPoliza.vigenciaVidaPago, nuevaPoliza.vigenciaVidaProducto])
+  }, [nuevaPoliza.vigenciaInicio, nuevaPoliza.ramo, nuevaPoliza.vigenciaVidaPago, nuevaPoliza.vigenciaVidaProducto, finManual, finFlotillaExistente])
 
   useEffect(() => {
     if (!editForm.vigenciaInicio) return
@@ -240,8 +266,9 @@ function PolizasContent() {
         polizaEditar?.ramo === "vida" && editForm.vigenciaVidaPago ? Number(editForm.vigenciaVidaPago) : undefined,
         polizaEditar?.ramo === "vida" && editForm.vigenciaVidaProducto ? Number(editForm.vigenciaVidaProducto) : undefined,
       )
-      // Fuera de Vida se conserva el fin capturado mientras no cambie el inicio de vigencia.
-      const conservarFin = polizaEditar?.ramo !== "vida" && editForm.vigenciaInicio === polizaEditar?.vigenciaInicio
+      // Fuera de Vida se conserva el fin capturado mientras no cambie el inicio o si se editó a mano.
+      // En flotillas siempre: el inciso entra en otra fecha, pero termina con la flotilla.
+      const conservarFin = polizaEditar?.ramo !== "vida" && (polizaEditar?.ramo === "flotilla" || editFinManual || editForm.vigenciaInicio === polizaEditar?.vigenciaInicio)
       setEditForm(form => ({
         ...form,
         vigenciaFin: conservarFin && form.vigenciaFin ? form.vigenciaFin : vigencias.vigenciaAnualFin,
@@ -251,7 +278,7 @@ function PolizasContent() {
     } catch {
       setEditForm(form => ({ ...form, vigenciaPagoFin: "", vigenciaProductoFin: "" }))
     }
-  }, [editForm.vigenciaInicio, editForm.vigenciaVidaPago, editForm.vigenciaVidaProducto, polizaEditar?.ramo])
+  }, [editForm.vigenciaInicio, editForm.vigenciaVidaPago, editForm.vigenciaVidaProducto, polizaEditar?.ramo, editFinManual])
 
   // Fuera de Vida la prima capturada es la prima total del plazo.
   useEffect(() => {
@@ -360,6 +387,7 @@ function PolizasContent() {
   }, [nuevaPoliza.prima, nuevaPoliza.formaPago, nuevaPoliza.primerRecibo, nuevaPoliza.vigenciaInicio, nuevaPoliza.vigenciaFin, nuevaPoliza.vigenciaPagoFin, nuevaPoliza.ramo, nuevaPoliza.vigenciaVidaPago])
 
   const resetFormulario = () => {
+    setFinManual(false)
     setPolizaIdRenovando(null)
     setRenovacionIdActiva(null)
     setNuevaPoliza({
@@ -377,8 +405,11 @@ function PolizasContent() {
   }
 
   const handleSubmit = async () => {
-    if (!nuevaPoliza.clienteId && !modoNuevoCliente) {
-      toast.error("Seleccione un cliente o cree uno nuevo")
+    const clienteIdElegido = nuevaPoliza.clienteId || (!modoNuevoCliente ? clienteEscrito?.id : "") || ""
+    if (!clienteIdElegido && !modoNuevoCliente) {
+      toast.error(busquedaCliente.trim()
+        ? `No hay un cliente llamado "${busquedaCliente.trim()}". Elígelo de la lista que aparece al escribir o dalo de alta en "Nuevo Cliente".`
+        : "Seleccione un cliente o cree uno nuevo")
       return
     }
     if (!nuevaPoliza.companiaId || !nuevaPoliza.ramo || !nuevaPoliza.numeroPoliza ||
@@ -413,7 +444,7 @@ function PolizasContent() {
     }
     const primaPrimerRecibo = !isNaN(primerReciboNum) && primerReciboNum > 0 ? primerReciboNum : primaNum
 
-    let clienteIdFinal = nuevaPoliza.clienteId
+    let clienteIdFinal = clienteIdElegido
     if (modoNuevoCliente) {
       if (!nuevoCliente.nombre || !nuevoCliente.telefono) {
         toast.error("Nombre y teléfono son obligatorios para el cliente")
@@ -495,6 +526,7 @@ function PolizasContent() {
   }
 
   const abrirEdicion = (poliza: SPoliza) => {
+    setEditFinManual(false)
     setPolizaEditar(poliza)
     setEditForm({
       numeroPoliza: poliza.numeroPoliza,
@@ -1214,7 +1246,7 @@ function PolizasContent() {
                     {polizaEditar?.ramo === "vida" ? (
                       <Input type="date" value={editForm.vigenciaFin} readOnly className="h-8 bg-muted" />
                     ) : (
-                      <Input type="date" value={editForm.vigenciaFin} min={editForm.vigenciaInicio} onChange={e => setEditForm(f => ({ ...f, vigenciaFin: e.target.value }))} className="h-8" />
+                      <Input type="date" value={editForm.vigenciaFin} min={editForm.vigenciaInicio} onChange={e => { if (e.target.value) setEditFinManual(true); setEditForm(f => ({ ...f, vigenciaFin: e.target.value })) }} className="h-8" />
                     )}
                   </div>
                 </div>
@@ -1394,19 +1426,26 @@ function PolizasContent() {
                         onFocus={() => setMostrarSugerencias(true)}
                         className="pl-9"
                       />
-                      {nuevaPoliza.clienteId && (
+                      {(nuevaPoliza.clienteId || clienteEscrito) && (
                         <div className="absolute right-3 top-1/2 -translate-y-1/2">
                           <Badge variant="secondary" className="text-xs">✓ Seleccionado</Badge>
                         </div>
                       )}
                     </div>
+                    {busquedaCliente.trim() && !nuevaPoliza.clienteId && !clienteEscrito && !(mostrarSugerencias && sugerenciasClientes.length > 0) && (
+                      <p className="text-xs text-destructive">
+                        {sugerenciasClientes.length > 0
+                          ? "Elige el cliente de la lista para continuar."
+                          : <>No hay ningún cliente con ese nombre. <button type="button" className="underline" onClick={() => { setModoNuevoCliente(true); setNuevoCliente(n => ({ ...n, nombre: n.nombre || busquedaCliente.trim() })) }}>Darlo de alta como nuevo cliente</button></>}
+                      </p>
+                    )}
                     {mostrarSugerencias && busquedaCliente && sugerenciasClientes.length > 0 && (
                       <div className="border rounded-lg bg-background/95 backdrop-blur shadow-lg z-50 max-h-48 overflow-y-auto">
                         {sugerenciasClientes.map(c => (
                           <button key={c.id} type="button"
                             className="w-full text-left px-4 py-2 hover:bg-muted/60 transition-colors text-sm border-b border-border/30 last:border-0"
                             onClick={() => { setNuevaPoliza(p => ({ ...p, clienteId: c.id })); setBusquedaCliente(c.nombre); setMostrarSugerencias(false) }}>
-                            <p className="font-medium">{c.nombre}</p>
+                            <p className="font-medium">{c.nombre}{c.estatus !== "activo" && <span className="ml-2 text-xs font-normal text-muted-foreground">(inactivo)</span>}</p>
                             {c.empresa && <p className="text-xs text-muted-foreground">{c.empresa}</p>}
                           </button>
                         ))}
@@ -1421,6 +1460,8 @@ function PolizasContent() {
                     <p className="text-sm font-semibold text-primary flex items-center gap-2"><UserPlus className="w-4 h-4" />Datos del Nuevo Cliente</p>
                     <PdfUploadZone
                       onExtracted={data => {
+                        // El fin de vigencia del PDF manda sobre el cálculo automático de un año
+                        if (data.vigenciaFin) setFinManual(true)
                         setNuevoCliente(n => ({
                           ...n,
                           nombre: data.nombre && !n.nombre ? data.nombre : n.nombre,
@@ -1435,7 +1476,7 @@ function PolizasContent() {
                           prima: data.prima && !p.prima ? data.prima : p.prima,
                           primaTotal: data.primaTotal && !p.primaTotal ? data.primaTotal : p.primaTotal,
                           vigenciaInicio: data.vigenciaInicio && !p.vigenciaInicio ? data.vigenciaInicio : p.vigenciaInicio,
-                          vigenciaFin: data.vigenciaFin && !p.vigenciaFin ? data.vigenciaFin : p.vigenciaFin,
+                          vigenciaFin: data.vigenciaFin && (!p.vigenciaFin || !finManual) ? data.vigenciaFin : p.vigenciaFin,
                           agente: data.agente && !p.agente ? data.agente : p.agente,
                           numeroRecibo: data.numeroRecibo && !p.numeroRecibo ? data.numeroRecibo : p.numeroRecibo,
                           ...(data.incisoEndoso && !p.inciso && !p.endoso ? separarIncisoEndoso(data.incisoEndoso) : {}),
@@ -1538,13 +1579,32 @@ function PolizasContent() {
                 {/* Vigencia */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label>Inicio de vigencia anual *</Label>
+                    <Label>{nuevaPoliza.ramo === "flotilla" ? "Inicio de vigencia del inciso *" : nuevaPoliza.ramo === "vida" ? "Inicio de vigencia anual *" : "Inicio de vigencia *"}</Label>
                     <Input type="date" value={nuevaPoliza.vigenciaInicio}
                       onChange={e => setNuevaPoliza(p => ({ ...p, vigenciaInicio: e.target.value }))} />
                   </div>
                   <div className="space-y-2">
-                    <Label>Fin de vigencia anual *</Label>
-                    <Input type="date" value={nuevaPoliza.vigenciaFin} readOnly className="bg-muted" />
+                    <Label>{nuevaPoliza.ramo === "vida" ? "Fin de vigencia anual *" : "Fin de vigencia *"}</Label>
+                    {nuevaPoliza.ramo === "vida" ? (
+                      <Input type="date" value={nuevaPoliza.vigenciaFin} readOnly className="bg-muted" />
+                    ) : (
+                      <>
+                        <Input type="date" value={nuevaPoliza.vigenciaFin} min={nuevaPoliza.vigenciaInicio || undefined}
+                          onChange={e => {
+                            // Mientras se teclea, el navegador manda la fecha vacía; si eso marcara el fin como
+                            // manual, el efecto de vigencia lo regresaría a un año y no dejaría cambiarlo.
+                            if (e.target.value) setFinManual(true)
+                            setNuevaPoliza(p => ({ ...p, vigenciaFin: e.target.value }))
+                          }} />
+                        <p className="text-xs text-muted-foreground">
+                          {finFlotillaExistente && nuevaPoliza.vigenciaFin === finFlotillaExistente
+                            ? "Mismo fin que los demás incisos de esta flotilla; cámbialo si es distinto."
+                            : nuevaPoliza.ramo === "flotilla"
+                              ? "En flotillas pon la fecha en que termina la flotilla, aunque el inciso entre después."
+                              : "Se propone a un año; cámbialo si la vigencia es distinta."}
+                        </p>
+                      </>
+                    )}
                   </div>
                 </div>
 

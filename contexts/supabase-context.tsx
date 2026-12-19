@@ -375,6 +375,9 @@ export interface FlotillaUnidad {
   placas?: string
   numeroSerie?: string
   primaTotal?: number
+  /** Vigencia propia de la unidad (YYYY-MM-DD): cada unidad entra en distinta fecha */
+  vigenciaInicio?: string
+  vigenciaFin?: string
   activa: boolean
 }
 
@@ -888,6 +891,8 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
       placas: item.placas || undefined,
       numeroSerie: item.numero_serie || undefined,
       primaTotal: item.prima_total == null ? undefined : Number(item.prima_total),
+      vigenciaInicio: item.vigencia_inicio || undefined,
+      vigenciaFin: item.vigencia_fin || undefined,
       activa: item.activa,
     })))
   }
@@ -1528,6 +1533,12 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
     return data.id
   }
 
+  // Mientras no se corra supabase-flotilla-vigencias.sql las columnas de vigencia no existen
+  const errorVigenciaUnidad = (error: { code?: string; message?: string }) =>
+    /vigencia_(inicio|fin)/.test(error.message || '')
+      ? new Error('Falta correr supabase-flotilla-vigencias.sql en Supabase para guardar la vigencia de la unidad')
+      : error
+
   const agregarUnidadFlotilla = async (polizaId: string, unidad: Omit<FlotillaUnidad, 'id' | 'flotillaId' | 'polizaId'>) => {
     if (!validarNumeroInciso(unidad.numeroInciso)) throw new Error('El número de inciso es obligatorio')
     const incisos = flotillaUnidades.filter(item => item.polizaId === polizaId).map(item => item.numeroInciso)
@@ -1542,9 +1553,11 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
       placas: unidad.placas || null,
       numero_serie: unidad.numeroSerie || null,
       prima_total: unidad.primaTotal ?? null,
+      vigencia_inicio: unidad.vigenciaInicio || null,
+      vigencia_fin: unidad.vigenciaFin || null,
       activa: unidad.activa,
     }])
-    if (error) throw error
+    if (error) throw errorVigenciaUnidad(error)
     await registrarHistorial(polizaId, 'unidad_flotilla_creada', 'numero_inciso', undefined, unidad.numeroInciso)
     await Promise.all([fetchFlotillaUnidades(), fetchHistorialPolizas()])
   }
@@ -1565,9 +1578,11 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
     if (unidad.placas !== undefined) updateData.placas = unidad.placas || null
     if (unidad.numeroSerie !== undefined) updateData.numero_serie = unidad.numeroSerie || null
     if (unidad.primaTotal !== undefined) updateData.prima_total = unidad.primaTotal ?? null
+    if (unidad.vigenciaInicio !== undefined) updateData.vigencia_inicio = unidad.vigenciaInicio || null
+    if (unidad.vigenciaFin !== undefined) updateData.vigencia_fin = unidad.vigenciaFin || null
     if (unidad.activa !== undefined) updateData.activa = unidad.activa
     const { error } = await supabase.from('flotilla_unidades').update(updateData).eq('id', id)
-    if (error) throw error
+    if (error) throw errorVigenciaUnidad(error)
     await registrarHistorial(anterior.polizaId, 'unidad_flotilla_actualizada', 'unidad', anterior, { ...anterior, ...unidad })
     await Promise.all([fetchFlotillaUnidades(), fetchHistorialPolizas()])
   }

@@ -1,13 +1,14 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Check, ChevronRight, FolderPlus, HardDrive, Link2, Loader2, Search, Unlink, X } from "lucide-react"
+import { Check, ChevronRight, FolderOpen, FolderPlus, HardDrive, Link2, Loader2, Search, Unlink, X } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useAuth } from "@/contexts/auth-context"
 import { BarraProgreso, BotonSubir, FilaArchivo, IconoArchivo, ZonaSoltar, useSubidaDrive } from "@/components/drive-archivos"
 import type { ArchivoDrive } from "@/lib/drive-subida"
+import { abrirEnFinder, segmentosArchivo, useFinder } from "@/lib/finder"
 
 interface Liga {
   carpeta_id: string
@@ -133,6 +134,8 @@ function ExploradorCarpeta({ liga, email, desligar, guardando }: { liga: Liga; e
   const [pila, setPila] = useState([{ id: liga.carpeta_id, nombre: liga.carpeta.nombre }])
   const [archivos, setArchivos] = useState<ArchivoDrive[] | null>(null)
   const actual = pila[pila.length - 1]
+  // La preferencia "Abrir en Finder" se elige en la pantalla Archivos y se recuerda en esta computadora.
+  const finder = useFinder()
 
   useEffect(() => {
     if (!email) return
@@ -151,8 +154,11 @@ function ExploradorCarpeta({ liga, email, desligar, guardando }: { liga: Liga; e
 
   const abrir = (archivo: ArchivoDrive) => {
     if (archivo.es_carpeta) setPila(p => [...p, { id: archivo.id, nombre: archivo.nombre }])
+    else if (finder.activo) abrirEnFinder("abrir", segmentosArchivo(archivo))
     else if (archivo.enlace) window.open(archivo.enlace, "_blank", "noopener")
   }
+  const mostrarEnFinder = finder.activo ? (archivo: ArchivoDrive) => abrirEnFinder("mostrar", segmentosArchivo(archivo)) : undefined
+  const carpetaEnFinder = () => abrirEnFinder("abrir", [...segmentosArchivo(liga.carpeta), ...pila.slice(1).map(carpeta => carpeta.nombre)])
 
   return (
     <div className="rounded-xl border border-border/60 p-3 space-y-2">
@@ -167,6 +173,11 @@ function ExploradorCarpeta({ liga, email, desligar, guardando }: { liga: Liga; e
           ))}
         </div>
         <div className="flex shrink-0 gap-1">
+          {finder.activo && (
+            <Button size="icon" variant="ghost" className="h-9 w-9" title="Abrir carpeta en Finder" onClick={carpetaEnFinder}>
+              <FolderOpen className="h-4 w-4" />
+            </Button>
+          )}
           <BotonSubir subir={subir} subiendo={subiendo} />
           <Button size="icon" variant="ghost" className="h-9 w-9" title="No es su carpeta: desligar" disabled={guardando} onClick={desligar}>
             <Unlink className="h-4 w-4" />
@@ -180,7 +191,7 @@ function ExploradorCarpeta({ liga, email, desligar, guardando }: { liga: Liga; e
             <p className="py-6 text-center text-xs text-muted-foreground flex items-center justify-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" />Cargando…</p>
           ) : !archivos.length ? (
             <p className="py-6 text-center text-xs text-muted-foreground">Carpeta vacía: arrastra aquí recibos, pólizas o lo que quieras subir</p>
-          ) : archivos.map(archivo => <FilaArchivo key={archivo.id} archivo={archivo} compacta alAbrir={abrir} />)}
+          ) : archivos.map(archivo => <FilaArchivo key={archivo.id} archivo={archivo} compacta alAbrir={abrir} alMostrar={mostrarEnFinder} />)}
         </div>
       </ZonaSoltar>
     </div>

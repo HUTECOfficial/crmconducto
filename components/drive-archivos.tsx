@@ -1,10 +1,13 @@
 "use client"
 
 import { useRef, useState, type DragEvent, type ReactNode } from "react"
-import { Download, ExternalLink, File, FileImage, FileSpreadsheet, FileText, Folder, Loader2, Upload } from "lucide-react"
+import { Copy, Download, ExternalLink, File, FileImage, FileSpreadsheet, FileText, Folder, FolderOpen, HelpCircle, Loader2, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Switch } from "@/components/ui/switch"
 import { subirArchivoDrive, type ArchivoDrive } from "@/lib/drive-subida"
+import { INSTALADOR_FINDER, type EstadoFinder } from "@/lib/finder"
 
 export const formatoTamano = (bytes: number | null) => {
   if (!bytes) return "—"
@@ -31,12 +34,16 @@ export function IconoArchivo({ archivo }: { archivo: ArchivoDrive }) {
 // Los documentos nativos de Google (Docs, Hojas…) no se descargan directo: se abren en Drive.
 const descargable = (archivo: ArchivoDrive) => !archivo.es_carpeta && !archivo.mime_type.startsWith("application/vnd.google-apps.")
 
-/** Una fila de archivo o carpeta. `compacta` oculta quién y cuándo (para espacios angostos). */
-export function FilaArchivo({ archivo, conRuta, compacta, alAbrir }: {
+/**
+ * Una fila de archivo o carpeta. `compacta` oculta quién y cuándo (para espacios angostos);
+ * `alMostrar` agrega el botón "Mostrar en Finder".
+ */
+export function FilaArchivo({ archivo, conRuta, compacta, alAbrir, alMostrar }: {
   archivo: ArchivoDrive
   conRuta?: boolean
   compacta?: boolean
   alAbrir: (archivo: ArchivoDrive) => void
+  alMostrar?: (archivo: ArchivoDrive) => void
 }) {
   return (
     <div className="group flex items-center gap-3 py-2.5 px-2 rounded-lg hover:bg-muted/50 cursor-pointer" onClick={() => alAbrir(archivo)}>
@@ -48,7 +55,12 @@ export function FilaArchivo({ archivo, conRuta, compacta, alAbrir }: {
       {!compacta && <span className="hidden md:block w-36 truncate text-xs text-muted-foreground">{archivo.modificado_por || ""}</span>}
       <span className={`${compacta ? "hidden md:block" : "hidden sm:block"} w-24 text-xs text-muted-foreground`}>{formatoFecha(archivo.modificado_en)}</span>
       {!compacta && <span className="hidden sm:block w-16 text-right text-xs text-muted-foreground">{archivo.es_carpeta ? "" : formatoTamano(archivo.tamano)}</span>}
-      <div className="flex w-16 justify-end gap-1" onClick={evento => evento.stopPropagation()}>
+      <div className={`flex ${alMostrar ? "w-24" : "w-16"} justify-end gap-1`} onClick={evento => evento.stopPropagation()}>
+        {alMostrar && (
+          <Button variant="ghost" size="icon" className="h-8 w-8" title="Mostrar en Finder" onClick={() => alMostrar(archivo)}>
+            <FolderOpen className="h-4 w-4" />
+          </Button>
+        )}
         {descargable(archivo) && (
           <Button asChild variant="ghost" size="icon" className="h-8 w-8" title="Descargar">
             <a href={`https://drive.google.com/uc?export=download&id=${archivo.id}`} target="_blank" rel="noreferrer"><Download className="h-4 w-4" /></a>
@@ -140,5 +152,60 @@ export function ZonaSoltar({ activa, alSoltar, children }: { activa: boolean; al
       )}
       {children}
     </div>
+  )
+}
+
+/** Interruptor "Abrir en Finder" (sólo en Mac) con las instrucciones para instalar el ayudante. */
+export function ControlFinder({ finder }: { finder: EstadoFinder }) {
+  const [ayuda, setAyuda] = useState(false)
+  if (!finder.disponible) return null
+
+  const copiar = () => {
+    navigator.clipboard.writeText(INSTALADOR_FINDER)
+      .then(() => toast.success("Comando copiado"))
+      .catch(() => toast.error("No se pudo copiar; selecciónalo y cópialo a mano"))
+  }
+
+  return (
+    <>
+      <div className="flex items-center gap-1 rounded-lg border border-border/60 pl-3 pr-1 h-10">
+        <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+          <Switch checked={finder.activo} onCheckedChange={valor => { finder.cambiar(valor); if (valor) setAyuda(true) }} />
+          Abrir en Finder
+        </label>
+        <Button variant="ghost" size="icon" className="h-8 w-8" title="Cómo instalarlo" onClick={() => setAyuda(true)}>
+          <HelpCircle className="h-4 w-4" />
+        </Button>
+      </div>
+
+      <Dialog open={ayuda} onOpenChange={setAyuda}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Abrir los archivos en Finder</DialogTitle>
+            <DialogDescription>Se hace una sola vez en cada Mac. Después, al elegir un archivo se abre desde tu Drive y no en Chrome.</DialogDescription>
+          </DialogHeader>
+          <ol className="space-y-4 text-sm list-decimal pl-5">
+            <li>
+              Abre <b>Google Drive para escritorio</b> con la cuenta que ve la unidad. En Finder debe aparecer
+              <span className="whitespace-nowrap"> Google Drive › Unidades compartidas › Conducto Archivos</span>.
+            </li>
+            <li className="space-y-2">
+              <p>Abre <b>Terminal</b>, pega este comando y presiona Enter:</p>
+              <div className="flex items-start gap-2">
+                <code className="flex-1 rounded-lg bg-muted px-3 py-2 text-xs break-all select-all">{INSTALADOR_FINDER}</code>
+                <Button variant="outline" size="icon" className="h-8 w-8 shrink-0" title="Copiar" onClick={copiar}>
+                  <Copy className="h-4 w-4" />
+                </Button>
+              </div>
+            </li>
+            <li>
+              La primera vez que abras un archivo, Chrome preguntará si quieres abrir <b>Conducto Archivos</b>:
+              marca <b>Permitir siempre</b> y elige <b>Abrir</b>. Ya no vuelve a preguntar.
+            </li>
+          </ol>
+          <p className="text-xs text-muted-foreground">El botón de la flecha (↗) en cada archivo sigue abriendo Drive en el navegador por si lo necesitas.</p>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

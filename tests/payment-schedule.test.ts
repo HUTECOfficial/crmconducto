@@ -282,3 +282,30 @@ test('importes estimados de recibos importados se recalculan si cambia la prima 
   const capturado = { ...entrada, recibosPagados: entrada.recibosPagados.map(recibo => ({ ...recibo, importeEstimado: false })) }
   assert.deepEqual(completarImportesComprometidos(capturado).map(recibo => recibo.monto), [11_901.92, 11_901.92])
 })
+
+test('si lo pagado equivale a otra periodicidad, la cobertura se toma del importe (póliza 44549-10)', () => {
+  // Capturada trimestral (recibo 1 de 4), pero el cliente pagó medio año: es semestral.
+  const pagado: ReciboExistente = {
+    id: 'r1',
+    monto: 18_067.88,
+    numeroRecibo: 1,
+    totalRecibos: 4,
+    fechaEmision: '2026-07-31',
+    fechaLimite: '2026-08-30',
+    estatus: 'pagado',
+  }
+  const base = { primaTotal: 36_135.76, vigenciaInicio: '2026-07-31', vigenciaFin: '2027-07-31', recibosPagados: [pagado], periodicidadPagados: 'trimestral' as const }
+
+  const semestral = generarRecibos({ ...base, periodicidad: 'semestral' })
+  assert.deepEqual(semestral.map(recibo => [recibo.numeroRecibo, recibo.totalRecibos, recibo.fechaEmision, recibo.monto]), [[2, 2, '2027-01-31', 18_067.88]])
+
+  const mensual = generarRecibos({ ...base, periodicidad: 'mensual' })
+  assert.equal(mensual[0].totalRecibos, 7)
+  assert.equal(mensual[0].fechaEmision, '2027-01-31')
+})
+
+test('un primer recibo con importe propio no cambia la cobertura del calendario', () => {
+  const pagado: ReciboExistente = { id: 'r1', monto: 2_000, numeroRecibo: 1, totalRecibos: 4, fechaEmision: '2026-01-01', fechaLimite: '2026-01-31', estatus: 'pagado' }
+  const futuros = generarRecibos({ primaTotal: 6_000, vigenciaInicio: '2026-01-01', vigenciaFin: '2027-01-01', periodicidad: 'semestral', primerRecibo: 2_000, recibosPagados: [pagado] })
+  assert.equal(futuros[0].fechaEmision, '2026-04-01')
+})

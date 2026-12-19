@@ -8,11 +8,12 @@ import { ProtectedRoute } from "@/components/protected-route"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
-import { ChevronRight, HardDrive, Loader2, RefreshCw, Search, UserCheck } from "lucide-react"
+import { ChevronRight, FolderOpen, HardDrive, Loader2, RefreshCw, Search, UserCheck } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "@/contexts/auth-context"
-import { BarraProgreso, BotonSubir, FilaArchivo, ZonaSoltar, useSubidaDrive } from "@/components/drive-archivos"
+import { BarraProgreso, BotonSubir, ControlFinder, FilaArchivo, ZonaSoltar, useSubidaDrive } from "@/components/drive-archivos"
 import type { ArchivoDrive as Archivo } from "@/lib/drive-subida"
+import { abrirEnFinder, segmentosArchivo, segmentosRuta, useFinder } from "@/lib/finder"
 
 interface Estado {
   completo: boolean
@@ -27,6 +28,7 @@ interface Respuesta {
 
 export default function ArchivosPage() {
   const { usuario } = useAuth()
+  const finder = useFinder()
   const [busqueda, setBusqueda] = useState("")
   const [pila, setPila] = useState<Array<{ id: string; nombre: string }>>([])
   const [archivos, setArchivos] = useState<Archivo[]>([])
@@ -121,10 +123,16 @@ export default function ArchivosPage() {
         ? [{ id: archivo.id, nombre: archivo.ruta ? `${archivo.ruta} / ${archivo.nombre}` : archivo.nombre }]
         : [...actual, { id: archivo.id, nombre: archivo.nombre }])
       setBusqueda("")
+    } else if (finder.activo) {
+      abrirEnFinder("abrir", segmentosArchivo(archivo))
     } else if (archivo.enlace) {
       window.open(archivo.enlace, "_blank", "noopener")
     }
   }
+
+  const mostrarEnFinder = finder.activo ? (archivo: Archivo) => abrirEnFinder("mostrar", segmentosArchivo(archivo)) : undefined
+  // Desde una búsqueda, el nombre de la carpeta trae toda su ruta ("Seguros / 2026 VIGENTES / …").
+  const carpetaEnFinder = () => abrirEnFinder("abrir", pila.flatMap(carpeta => segmentosRuta(carpeta.nombre)))
 
   return (
     <ProtectedRoute>
@@ -136,7 +144,8 @@ export default function ArchivosPage() {
             subtitle="Unidad compartida Conducto Archivos (Google Drive)"
             showSearch={false}
             action={
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <ControlFinder finder={finder} />
                 <Button variant="outline" className="gap-2" disabled={sincronizando} onClick={() => void sincronizar(true)}>
                   <RefreshCw className={`h-4 w-4 ${sincronizando ? "animate-spin" : ""}`} />
                   {sincronizando ? "Sincronizando…" : "Sincronizar"}
@@ -177,6 +186,11 @@ export default function ArchivosPage() {
                       <button className="rounded-md px-2 py-1 hover:bg-muted" onClick={() => setPila(pila.slice(0, i + 1))}>{carpeta.nombre}</button>
                     </span>
                   ))}
+                  {finder.activo && (
+                    <Button variant="ghost" size="sm" className="ml-auto gap-1.5 h-8" onClick={carpetaEnFinder}>
+                      <FolderOpen className="h-4 w-4" />Abrir carpeta en Finder
+                    </Button>
+                  )}
                 </>
               )}
             </div>
@@ -206,7 +220,7 @@ export default function ArchivosPage() {
                 ) : !archivos.length ? (
                   <p className="py-10 text-center text-sm text-muted-foreground">{busquedaLimpia ? "Sin resultados" : carpetaId ? "Carpeta vacía: arrastra archivos aquí para subirlos" : "Carpeta vacía"}</p>
                 ) : archivos.map(archivo => (
-                  <FilaArchivo key={archivo.id} archivo={archivo} conRuta={!!busquedaLimpia} alAbrir={abrir} />
+                  <FilaArchivo key={archivo.id} archivo={archivo} conRuta={!!busquedaLimpia} alAbrir={abrir} alMostrar={mostrarEnFinder} />
                 ))}
               </div>
             </ZonaSoltar>

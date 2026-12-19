@@ -195,7 +195,22 @@ function finCoberturaPagados(pagados: ReciboExistente[], input: GenerarRecibosIn
     if (ultimo.totalRecibos > 0 && plazo > 0 && plazo % ultimo.totalRecibos === 0) meses = plazo / ultimo.totalRecibos
   }
   if (!meses) meses = MESES_POR_PERIODICIDAD[input.periodicidadPagados ?? input.periodicidad]
-  return addMonthsDateOnly(ultimo.fechaEmision, meses)
+  const finCalendario = addMonthsDateOnly(ultimo.fechaEmision, meses)
+
+  // Al cambiar la forma de pago, lo pagado puede no cuadrar con el calendario con que se generó
+  // (p. ej. capturada trimestral, pero el cliente pagó medio año): manda el importe pagado si
+  // equivale a meses completos. No aplica a Vida ni cuando el primer recibo trae su propio importe.
+  const plazo = mesesEntre(input.vigenciaInicio, input.vigenciaFin)
+  const cambiaPeriodicidad = meses !== MESES_POR_PERIODICIDAD[input.periodicidad]
+  if (input.primaAnual === undefined && !(input.primerRecibo && input.primerRecibo > 0) && cambiaPeriodicidad && input.primaTotal > 0 && plazo > 0) {
+    const cobrado = pagados.reduce((sum, recibo) => sum + recibo.monto, 0)
+    const mesesPorImporte = (cobrado / input.primaTotal) * plazo
+    const mesesPagados = Math.round(mesesPorImporte)
+    if (mesesPagados >= 1 && mesesPagados < plazo && Math.abs(mesesPorImporte - mesesPagados) < 0.05) {
+      return addMonthsDateOnly(input.vigenciaInicio, mesesPagados)
+    }
+  }
+  return finCalendario
 }
 
 /**
